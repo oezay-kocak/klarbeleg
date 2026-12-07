@@ -1,6 +1,6 @@
 use crate::reader::Line;
 
-pub const VERSION: &str = "de-fiktiv/5";
+pub const VERSION: &str = "de-fiktiv/5+en-eur/1";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Kind { Payroll, Statement, MonthlyLedger, Unknown }
@@ -8,7 +8,7 @@ pub enum Kind { Payroll, Statement, MonthlyLedger, Unknown }
 pub fn kind(lines: &[Line]) -> Kind {
     let payroll = lines.iter().any(|l| l.text.trim().eq_ignore_ascii_case("Gehaltsabrechnung"));
     let statement = lines.iter().any(|l| l.text.trim().eq_ignore_ascii_case("Kontoauszug"));
-    let monthly = lines.iter().any(|l| l.text.trim() == crate::ledger::TITLE);
+    let monthly = lines.iter().any(|l| matches!(l.text.trim(), crate::ledger::TITLE | crate::en_statement::TITLE));
     if monthly { return if payroll || statement { Kind::Unknown } else { Kind::MonthlyLedger }; }
     match (payroll, statement) {
         (true, false) => Kind::Payroll,

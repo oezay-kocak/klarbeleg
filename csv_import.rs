@@ -1,5 +1,5 @@
 use std::{fs, path::Path};
-use crate::{ledger, profiles, reader::{Line, ReadResult}};
+use crate::{en_statement, ledger, profiles, reader::{Line, ReadResult}};
 
 const HEADER: &[&str] = &["Buchungstag", "Verwendungszweck", "Betrag"];
 const RECIPIENT_HEADER: &[&str] = &[
@@ -15,6 +15,7 @@ struct Record<'a> {
 struct Records<'a> {
     remaining: &'a str,
     line: usize,
+    separator: char,
 }
 
 #[derive(Clone, Copy)]
@@ -44,7 +45,7 @@ impl<'a> Records<'a> {
                     field.push('\n');
                 }
                 (State::Quoted, _) => field.push(ch),
-                (_, ';') => { fields.push(std::mem::take(&mut field)); state = State::Start; }
+                (_, sep) if sep == self.separator => { fields.push(std::mem::take(&mut field)); state = State::Start; }
                 (_, '\r' | '\n') => {
                     end = index;
                     consumed = index + 1;
@@ -106,14 +107,17 @@ pub fn read(path: &Path, result: &mut ReadResult) {
             return;
         }
     };
-    let mut records = Records { remaining: input.trim_start_matches('\u{feff}'), line: 1 };
+    let input = input.trim_start_matches('\u{feff}');
+    let separator = if input.starts_with("Account,") { ',' } else { ';' };
+    let mut records = Records { remaining: input, line: 1, separator };
     let Some(account_row) = required(&mut records, path, result) else { return; };
     let Some(period_row) = required(&mut records, path, result) else { return; };
     let [key, account] = account_row.fields.as_slice() else {
         issue(result, path, account_row.line, account_row.raw, "CSV_KONTO_ERWARTET");
         return;
     };
-    if key != "Konto" || account.is_empty() || !account.bytes().all(|byte| byte.is_ascii_digit()) {
+    let english = key == "Account";
+    if !(english || key == "Konto") || account.is_empty() || !account.bytes().all(|byte| byte.is_ascii_digit()) {
         issue(result, path, account_row.line, account_row.raw, "CSV_KONTO_ERWARTET");
         return;
     }
@@ -121,24 +125,38 @@ pub fn read(path: &Path, result: &mut ReadResult) {
         issue(result, path, period_row.line, period_row.raw, "CSV_ZEITRAUM_ERWARTET");
         return;
     };
-    if key != "Zeitraum" || !profiles::valid_month(period) {
+    if key != if english { "Period" } else { "Zeitraum" } || !profiles::valid_month(period) {
         issue(result, path, period_row.line, period_row.raw, "CSV_ZEITRAUM_ERWARTET");
         return;
     }
-    result.lines.push(line(path, &account_row, ledger::TITLE.into()));
+    if english {
+        let Some(currency) = required(&mut records, path, result) else { return; };
+        if currency.fields != ["Currency", "EUR"] {
+            issue(result, path, currency.line, currency.raw, "EN_CSV_NUR_EUR");
+            return;
+        }
+    }
+    result.lines.push(line(path, &account_row, if english { en_statement::TITLE } else { ledger::TITLE }.into()));
     let mut identity = line(path, &period_row, format!("Kontoauszug {period} Konto {account}"));
     identity.evidence = Some(format!("{} / {}", visible(account_row.raw), visible(period_row.raw)));
     result.lines.push(identity);
 
     let with_recipient = loop {
         let Some(record) = required(&mut records, path, result) else { return; };
-        if record.fields == HEADER { break false; }
-        if record.fields == RECIPIENT_HEADER { break true; }
+        if (!english && record.fields == HEADER)
+            || (english && record.fields == ["Booking Date", "Description", "Amount"]) { break false; }
+        if (!english && record.fields == RECIPIENT_HEADER)
+            || (english && record.fields == ["Booking Date", "Description", "Amount", "Recipient", "Recipient ID", "Payment Provider"]) { break true; }
         match record.fields.as_slice() {
-            [name, value] if matches!(name.as_str(), "Anfangssaldo" | "Endsaldo") => {
+            [name, value] if !english && matches!(name.as_str(), "Anfangssaldo" | "Endsaldo") => {
                 if !value.trim().is_empty() {
                     result.lines.push(line(path, &record, format!("{name} {}", signed(value))));
                 }
+            }
+            [name, value] if english && matches!(name.as_str(), "Opening Balance" | "Closing Balance") => {
+                let name = if name == "Opening Balance" { "Anfangssaldo" } else { "Endsaldo" };
+                let parsed = en_statement::amount(value).unwrap_or_else(|| "INVALID".into());
+                result.lines.push(line(path, &record, format!("{name} {parsed}")));
             }
             _ => {
                 issue(result, path, record.line, record.raw, "CSV_SPALTEN_UNBEKANNT_ODER_MEHRDEUTIG");
@@ -154,7 +172,16 @@ pub fn read(path: &Path, result: &mut ReadResult) {
                 [date, label, cents, fields @ ..] if !label.trim().is_empty()
                     && fields.len() == if with_recipient { 3 } else { 0 } => {
                     let label = label.split_whitespace().collect::<Vec<_>>().join(" ");
-                    let normalized = format!("{} {label} {}", date.trim(), signed(cents));
+                    let converted = if english {
+                        en_statement::date(date.trim()).zip(en_statement::amount(cents))
+                    } else {
+                        Some((date.trim().to_owned(), signed(cents)))
+                    };
+                    let Some((day, value)) = converted else {
+                        issue(result, path, record.line, record.raw, "CSV_DATUM_ODER_BETRAG_UNGÜLTIG");
+                        continue;
+                    };
+                    let normalized = format!("{day} {label} {value}");
                     let mut row = line(path, &record, normalized);
                     if let [name, id, provider] = fields {
                         let id = id.trim();

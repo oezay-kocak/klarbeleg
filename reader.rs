@@ -56,6 +56,9 @@ pub fn read(files: &[PathBuf], root: &Path, allow_ocr: bool) -> Vec<ReadResult> 
         }
     }
     for (path, result) in files.iter().zip(&mut results) {
+        if !path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("csv")) {
+            crate::en_statement::normalize(result);
+        }
         crate::statement_blocks::enrich(result);
         if result.lines.is_empty() && result.issues.is_empty() {
             result.issues.push(format!("{} · KEINE_LESBAREN_ZEILEN", path.display()));

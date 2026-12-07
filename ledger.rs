@@ -78,7 +78,7 @@ pub fn read<'a>(lines: &'a [Line], month: &str, report: &mut Report) -> Vec<Book
     let mut sum = 0;
     for line in lines {
         let text = line.text.trim();
-        if text.is_empty() || text == TITLE || text == crate::statement_blocks::MARKER || text == "Buchungstag Verwendungszweck EUR"
+        if text.is_empty() || text == TITLE || text == crate::en_statement::TITLE || text == crate::statement_blocks::MARKER || text == "Buchungstag Verwendungszweck EUR"
             || text.starts_with("Kontoauszug ") || text.starts_with("Blatt ")
             || text.starts_with("Anfangssaldo ") || text.starts_with("Endsaldo ") {
             continue;

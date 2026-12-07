@@ -197,6 +197,22 @@ try {
   assert.equal((await page.locator("#bookings .row").count()), 7);
   console.log("Design: 1440/1024/390 px, sichtbare Belegnavigation, Suche, Richtungsfilter und Drag-and-drop bestanden.");
 
+  if (process.env.KLARBELEG_TEST_ENGLISH_STATEMENT === "1") {
+    await page.locator("#files").setInputFiles([
+      join(root, "stress-data/english-account.pdf"), join(root, "stress-data/english-net-proof.txt"),
+    ]);
+    const pending = page.waitForResponse((response) =>
+      response.url().endsWith("/api/analyze") && response.request().method() === "POST");
+    await page.getByRole("button", { name: "Dateien prüfen" }).click();
+    const response = await pending;
+    assert.equal(response.status(), 200);
+    const english = await response.json();
+    assert.deepEqual(english.summary, { GEHALT:125000, MIETE:50000, LEBEN:8025, RATEN:18000, SALDO:48975 });
+    await page.getByText("5 Buchungen", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /Rent Example Court/ }).click();
+    assert.match(await page.locator("#detail").innerText(), /04-Aug-2026 \| Rent Example Court \| -500\.00/);
+    console.log("English EUR: PDF import in German UI, exact budget and original evidence passed.");
+  }
   assert.deepEqual(externalRequests, []);
   console.log("Headless UI: Beispiel, Fundstelle, Buchungssprung, CSV+PDF und PNG-OCR bestanden.");
 } finally {

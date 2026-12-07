@@ -1,6 +1,6 @@
 # Klarbeleg
 
-**A local Windows workbench for reviewing household finances from German statements and payslips.** It highlights what was counted, what still needs review, and the source of each document-backed figure. No cloud API or credit decision.
+**A local Windows workbench for reviewing household finances from German statements and payslips, with a separate English EUR statement profile.** It highlights what was counted, what still needs review, and the source of each document-backed figure. No cloud API or credit decision.
 
 ![Klarbeleg dashboard with a synthetic statement, a reconciled account, and the source of a review cue](docs/screenshots/01-dashboard.png)
 
@@ -32,6 +32,12 @@ For scans, enable **OCR for scans** and install the German Windows OCR language 
 - **Review, not judgment:** a fictional recipient-list match and a neutral repeated-payment cue are separate from the totals. A cue is not evidence of addiction, wrongdoing or creditworthiness.
 
 [German UI with monthly overrides](docs/screenshots/02-budget-overrides-de.png) · [CSV plus payroll PDF, with a CSV source line](docs/screenshots/03-csv-evidence-de.png) · [Case study](CASE-STUDY.md)
+
+## English-language EUR statements
+
+The separate English profile accepts UTF-8 TXT, digital PDF and comma- or semicolon-delimited CSV for the documented layouts. Interface language and document profile are independent. Require an explicit EUR declaration; USD and GBP are not converted. Amounts use a decimal point and two digits, with optional comma thousands separators (for example 1,250.00). Use an ISO date (2026-08-03) or a two-digit day and English month abbreviation (03-Aug-2026). Ambiguous numeric dates such as 03/04/2026 remain open for review.
+
+Generate a synthetic English example with the same Python environment as above: run the file en_verify.py with the argument fixtures. The result is in stress-data as english-account.pdf, english-account.csv and english-account.txt. This is a fixed profile, not a claim about arbitrary English bank layouts or OCR accuracy.
 
 ## Architecture and scope
 

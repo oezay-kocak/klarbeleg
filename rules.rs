@@ -6,21 +6,21 @@ pub const VERSION: &str = "haushalt/3";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Category { Salary, Rent, Living, Loan, Transfer, Flag, Review }
 
-fn classify(label: &str) -> Category {
+fn classify(label: &str, english: bool) -> Category {
     let label = label.to_lowercase();
     let starts = |prefix: &str| label == prefix ||
         label.strip_prefix(prefix).is_some_and(|tail| tail.starts_with(' '));
-    if starts("pfändung") || starts("pfaendung") || starts("inkasso") {
+    if starts("pfändung") || starts("pfaendung") || starts("inkasso") || english && (starts("debt collection") || starts("garnishment")) {
         Category::Flag
-    } else if starts("gehalt") {
+    } else if starts("gehalt") || english && (starts("salary") || starts("payroll")) {
         Category::Salary
-    } else if starts("miete") {
+    } else if starts("miete") || english && starts("rent") {
         Category::Rent
-    } else if starts("supermarkt") || starts("lebensmittel") {
+    } else if starts("supermarkt") || starts("lebensmittel") || english && (starts("groceries") || starts("supermarket")) {
         Category::Living
-    } else if starts("kreditrate") || starts("darlehensrate") {
+    } else if starts("kreditrate") || starts("darlehensrate") || english && starts("loan repayment") {
         Category::Loan
-    } else if starts("eigenübertrag") || starts("eigenuebertrag") {
+    } else if starts("eigenübertrag") || starts("eigenuebertrag") || english && (starts("own account transfer") || starts("transfer between own accounts")) {
         Category::Transfer
     } else {
         Category::Review
@@ -53,7 +53,7 @@ fn overlapping_imports(documents: &[Vec<Line>], month: &str, report: &mut Report
                 for (period, account) in lines.iter().filter_map(crate::ledger::header) {
                     if period != month { continue; }
                     named.entry(account.trim_start_matches('0')).or_default().insert(index);
-                    if lines.iter().any(|line| line.text.trim() == crate::statement_blocks::MARKER) {
+                    if lines.iter().any(|line| matches!(line.text.trim(), crate::statement_blocks::MARKER | crate::en_statement::TITLE)) {
                         structured.insert(index);
                     }
                     if lines[0].path.extension().and_then(|e| e.to_str())
@@ -128,6 +128,7 @@ pub fn calculate(documents: &[Vec<Line>], month: &str, allowance: Option<i64>, r
                 }
             }
             Kind::Statement | Kind::MonthlyLedger => {
+                let english = lines.iter().any(|line| line.text.trim() == crate::en_statement::TITLE);
                 let bookings: Vec<_> = if kind == Kind::MonthlyLedger {
                     crate::ledger::read(lines, month, &mut report).into_iter()
                         .map(|row| (row.label, row.cents, row.line)).collect()
@@ -148,12 +149,12 @@ pub fn calculate(documents: &[Vec<Line>], month: &str, allowance: Option<i64>, r
                 if let Some(references) = references {
                     let started = std::time::Instant::now();
                     crate::recipient_hints::collect(
-                        bookings.iter().map(|(label, _, line)| (*line, classify(label) == Category::Review)),
+                        bookings.iter().map(|(label, _, line)| (*line, classify(label, english) == Category::Review)),
                         references, &mut report.entries);
                     report.hints_ms += started.elapsed().as_secs_f64() * 1000.0;
                 }
                 for (label, amount, line) in bookings {
-                    let reason = match (classify(label), amount) {
+                    let reason = match (classify(label, english), amount) {
                         (Category::Salary, 1..) => {
                             credits.push((amount, line));
                             continue;
@@ -175,9 +176,9 @@ pub fn calculate(documents: &[Vec<Line>], month: &str, allowance: Option<i64>, r
                             continue;
                         }
                     };
-                    let reason = if allowance.is_some() && classify(label) == Category::Living {
+                    let reason = if allowance.is_some() && classify(label, english) == Category::Living {
                         "Lebenshaltung: Ist-Beleg dokumentiert, Beispielpauschale in Summe"
-                    } else if rent_override.is_some() && classify(label) == Category::Rent {
+                    } else if rent_override.is_some() && classify(label, english) == Category::Rent {
                         "Miete: Ist-Beleg dokumentiert, manuelle Miete in Summe"
                     } else { reason };
                     report.entries.push(format!("{amount:+} Cent · {reason} · {}", line.cite()));

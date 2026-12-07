@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#1c1e20">
+  <title>Klarbeleg · Prüfplatz</title>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="bar"><div class="bar-inner">
+    <div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3.5h7l4 4v13H7zM14 3.5v4h4M10 14l2 2 4-4"/></svg></span><span>Klarbeleg<small>Finanzdokumente</small></span></div>
+    <div class="bar-right"><label class="language-choice"><span id="language-label">Sprache</span><select id="language" aria-labelledby="language-label"><option value="en">English</option><option value="de">Deutsch</option></select></label><span class="local"><i></i>Lokal auf diesem PC</span></div>
+  </div></header>
+  <main>
+    <section class="intro">
+      <div><p class="eyebrow"><span></span> Prüfplatz</p><h1>Haushaltsprüfung</h1><p class="intro-copy">Kontoauszüge abgleichen und nachvollziehen, welche Buchungen in die Haushaltsrechnung einfließen.</p></div>
+      <button id="demo" class="secondary" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4v13H7zM14 3.5v4h4M10 12h5m-5 4h5"/></svg>Beispiel laden</button>
+    </section>
+    <form id="import" class="import-card">
+      <div class="import-title"><div class="section-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg></div><div><h2>Belege und Vorgaben</h2><p>Dateien auswählen und den Prüfmonat festlegen.</p></div></div>
+      <div class="import-grid">
+        <div class="file-area" id="dropzone">
+          <div class="upload-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 8h6l2 2h9v9h-17zM3.5 8V5h6l2 2h7v3"/></svg></div>
+          <div class="upload-copy"><label for="files">Belege auswählen</label><p id="file-summary">Dateien hier ablegen oder auswählen</p><small>PDF, CSV, TXT und Bilder · bis zu 12 Dateien</small></div>
+          <input id="files" type="file" multiple accept=".csv,.pdf,.txt,.png,.jpg,.jpeg,.bmp,.tif,.tiff" aria-describedby="file-summary">
+        </div>
+        <div class="options">
+          <div class="field month"><label for="month">Prüfmonat</label><input id="month" type="month" value="2026-08" required></div>
+          <div class="field"><label for="rent">Miete (€/Monat)</label><input id="rent" inputmode="decimal" placeholder="Aus Buchungen" maxlength="13" aria-describedby="budget-note"></div>
+          <div class="field"><label for="living">Lebenshaltung (€/Monat)</label><input id="living" inputmode="decimal" placeholder="Aus Buchungen" maxlength="13" aria-describedby="budget-note"></div>
+          <p id="budget-note" class="budget-note">Eigene Beträge ersetzen erkannte Miete und Lebenshaltung. Leer lassen, um die Buchungen zu verwenden.</p>
+        </div>
+      </div>
+      <div class="import-actions">
+        <label class="check"><input id="ocr" type="checkbox"><span>OCR bei Scans</span></label>
+        <p id="notice" role="status">Bereit zur Prüfung</p>
+        <button id="submit" class="primary" type="submit">Dateien prüfen <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
+      </div>
+    </form>
+    <section id="empty-view" class="empty-view" aria-labelledby="empty-title">
+      <div class="empty-visual" aria-hidden="true"><svg viewBox="0 0 96 80"><rect x="17" y="13" width="56" height="57" rx="8"/><rect x="24" y="7" width="56" height="57" rx="8"/><path d="M34 22h34m-34 10h34m-34 10h21"/><circle cx="70" cy="58" r="13"/><path d="m64 58 4 4 7-8"/></svg></div>
+      <div><h2 id="empty-title">Noch keine Auswertung</h2><p>Mit dem fiktiven Beispiel kannst du ausprobieren, wie Klarbeleg Buchungen, Hinweise und Fundstellen anzeigt.</p></div>
+    </section>
+    <section id="results" hidden aria-label="Prüfergebnis">
+      <div class="summary-head"><div><p class="eyebrow"><span></span> Ergebnis</p><h2 id="period">Haushaltsrechnung</h2></div><span class="status" id="state"></span></div>
+      <div id="metrics" class="metrics"></div>
+      <div class="workspace">
+        <div class="panels">
+          <section class="panel context-panel"><div class="panel-head"><h2>Kontoabgleich</h2><span class="panel-tag">Salden</span></div><div id="accounts"></div></section>
+          <section class="panel transactions">
+            <div class="panel-head"><h2>Buchungen</h2><span class="panel-tag" id="booking-count"></span></div>
+            <div class="booking-tools"><label class="search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg><input id="booking-search" type="search" aria-label="Buchungen suchen" placeholder="Buchungen suchen"></label>
+              <select id="booking-direction" aria-label="Buchungen filtern"><option value="all">Alle Buchungen</option><option value="in">Eingänge</option><option value="out">Ausgänge</option></select>
+            </div>
+            <div class="column-labels" aria-hidden="true"><span>Beschreibung · Fundstelle</span><span>Betrag</span></div>
+            <div id="bookings"></div><p id="booking-empty" class="empty" hidden>Keine Buchungen für diesen Filter.</p>
+          </section>
+          <section class="panel"><div class="panel-head"><h2>Empfängerhinweise</h2><span class="panel-tag" id="hint-count"></span></div><div id="hints"></div></section>
+          <section class="panel"><div class="panel-head"><h2>Weitere Prüfpunkte</h2><span class="panel-tag" id="review-count"></span></div><div id="review"></div></section>
+        </div>
+        <aside class="panel detail" id="evidence-panel" aria-labelledby="detail-title">
+          <div class="panel-head"><h2 id="detail-title" tabindex="-1">Belegstelle</h2><span class="panel-tag" id="detail-count">Originaltext</span></div>
+          <p id="detail-prompt">Wähle eine Buchung, Kennzahl oder einen Hinweis aus, um die Fundstelle zu sehen.</p>
+          <div id="detail"></div>
+        </aside>
+      </div>
+    </section>
+    <footer><span><b>Klarbeleg</b> · Lokale, manuelle Haushaltsprüfung</span><span>Kreditentscheidungen erfolgen außerhalb von Klarbeleg.</span></footer>
+  </main>
+</body>
+</html>

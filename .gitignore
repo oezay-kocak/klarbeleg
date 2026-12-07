@@ -1,0 +1,27 @@
+# Local runtimes, build products, generated test data and transient files
+/rust-1.85.1-x86_64-pc-windows-gnu/
+/rust-toolchain.tar.gz
+/klarbeleg.exe
+/unit-tests.exe
+/target/
+/fixtures/
+/stress-data/
+/ocr-*/
+/.klarbeleg-upload-*/
+/.klarbeleg-browser-*/
+/node_modules/
+/.runtime/
+__pycache__/
+*.pyc
+*.rcgu.o
+*.pdb
+*.log
+
+*.before-redesign
+
+*.before-dark
+/ui-translations.prepare.json
+
+/.venv/
+/portfolio-*.png
+/Klarbeleg-*.png

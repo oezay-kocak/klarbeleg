@@ -1,0 +1,7 @@
+{
+  "name": "klarbeleg-local",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node ui-server.ts", "test:ui": "node ui_test.ts" }
+}

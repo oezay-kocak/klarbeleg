@@ -28,9 +28,10 @@
         </div>
         <div class="options">
           <div class="field month"><label for="month">Prüfmonat</label><input id="month" type="month" value="2026-08" required></div>
-          <div class="field"><label for="rent">Miete (€/Monat)</label><input id="rent" inputmode="decimal" placeholder="Aus Buchungen" maxlength="13" aria-describedby="budget-note"></div>
-          <div class="field"><label for="living">Lebenshaltung (€/Monat)</label><input id="living" inputmode="decimal" placeholder="Aus Buchungen" maxlength="13" aria-describedby="budget-note"></div>
-          <p id="budget-note" class="budget-note">Eigene Beträge ersetzen erkannte Miete und Lebenshaltung. Leer lassen, um die Buchungen zu verwenden.</p>
+          <div class="field"><label for="rent">Miete (pro Monat)</label><input id="rent" inputmode="decimal" placeholder="Aus Buchungen" maxlength="13" aria-describedby="budget-note"></div>
+          <div class="field"><label for="living">Lebenshaltung (pro Monat)</label><input id="living" inputmode="decimal" placeholder="Aus Buchungen" maxlength="13" aria-describedby="budget-note"></div>
+          <div class="field"><label for="currency">Währung für Vorgaben</label><select id="currency" aria-describedby="budget-note"><option>EUR</option><option>GBP</option><option>USD</option></select></div>
+          <p id="budget-note" class="budget-note">Eigene Beträge ersetzen erkannte Werte und müssen zur Belegwährung passen. Ohne Vorgaben wird die Währung automatisch erkannt.</p>
         </div>
       </div>
       <div class="import-actions">

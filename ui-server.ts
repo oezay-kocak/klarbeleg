@@ -34,8 +34,10 @@ function decodeReport(stdout: string, files: FileEntry[]) {
   const sourcePattern = new RegExp("(" + locators + ") · (?:Seite (\\d+), )?Zeile (\\d+) · ", "g");
   const records: Entry[] = [];
   let status = "";
+  let currency = "";
   let summary: Record<string, number> | undefined;
   for (const line of stdout.split(/\r?\n/)) {
+    if (line.startsWith("WAEHRUNG=")) currency = line.split("=")[1];
     if (line.startsWith("DATENSTAND=")) status = line.split("=")[1];
     if (line.startsWith("GEHALT_CENT=")) {
       summary = Object.fromEntries([...line.matchAll(/([A-Z]+)_CENT=(-?\d+)/g)]
@@ -63,7 +65,8 @@ function decodeReport(stdout: string, files: FileEntry[]) {
     records.push({ kind, title, amount, sources });
   }
   if (!summary) throw new Error("Rust-Bericht enthält keine Haushaltsberechnung.");
-  return { status, summary, records };
+  if (!["EUR", "GBP", "USD"].includes(currency)) throw new Error("Währung fehlt im Rust-Bericht.");
+  return { status, currency, summary, records };
 }
 
 async function readPayload(request: IncomingMessage) {
@@ -79,25 +82,38 @@ async function readPayload(request: IncomingMessage) {
   catch { throw new InputError("Ungültige lokale Anfrage."); }
 }
 
-function budgetArgs(input: { rent?: unknown; living?: unknown }) {
+function budgetArgs(input: { rent?: unknown; living?: unknown; currency?: unknown }) {
   const args: string[] = [];
   for (const [value, flag, label] of [[input.rent, "--miete-cent", "Miete"], [input.living, "--pauschale-cent", "Lebenshaltung"]] as const) {
     if (value === undefined || (typeof value === "string" && !value.trim())) continue;
     const matched = typeof value === "string" && /^(\d{1,10})(?:[,.](\d{1,2}))?$/.exec(value.trim());
-    if (!matched) throw new InputError(label + ": Bitte einen Betrag in Euro ohne Tausendertrennzeichen eingeben (z. B. 850,50).");
+    if (!matched) throw new InputError(label + ": Bitte einen Betrag ohne Tausendertrennzeichen eingeben (z. B. 850,50).");
     const cents = Number(matched[1]) * 100 + Number((matched[2] ?? "").padEnd(2, "0"));
     if (cents > 100_000_000_000) throw new InputError(label + ": Betrag ist zu groß.");
     args.push(flag, String(cents));
+  }
+  if (args.length) {
+    const currency = input.currency ?? "EUR";
+    if (currency !== "EUR" && currency !== "GBP" && currency !== "USD") throw new InputError("Nur EUR, GBP und USD werden unterstützt.");
+    args.push("--waehrung", currency);
   }
   return args;
 }
 
 async function analyze(files: FileEntry[], month: string, ocr: boolean, budget: string[] = []) {
   const args = ["--monat", month, ...budget, ...(ocr ? [] : ["--ohne-ocr"]), "--", ...files.map((file) => file.path)];
-  const { stdout } = await run(join(root, "klarbeleg.exe"), args, {
-    cwd: root, windowsHide: true, timeout: 90_000, maxBuffer: 12 * 1024 * 1024,
-  });
-  return { month, files: files.map((file) => file.name), ...decodeReport(stdout, files) };
+  try {
+    const { stdout } = await run(join(root, "klarbeleg.exe"), args, {
+      cwd: root, windowsHide: true, timeout: 90_000, maxBuffer: 12 * 1024 * 1024,
+    });
+    return { month, files: files.map((file) => file.name), ...decodeReport(stdout, files) };
+  } catch (error) {
+    const code = String((error as { stderr?: string } | null)?.stderr ?? "").trim();
+    if (code === "WAEHRUNGEN_GEMISCHT") throw new InputError("Die Unterlagen verwenden unterschiedliche Währungen. Bitte pro Währung getrennt prüfen.");
+    if (code === "WAEHRUNG_UNGUELTIG") throw new InputError("Die Währung ist nicht eindeutig oder wird nicht unterstützt. Erlaubt sind EUR, GBP und USD.");
+    if (code === "WAEHRUNG_VORGABEN_PASST_NICHT") throw new InputError("Die Währung der eigenen Vorgaben muss der Währung der Belege entsprechen.");
+    throw error;
+  }
 }
 
 async function uploaded(payload: unknown) {
@@ -111,7 +127,7 @@ async function uploaded(payload: unknown) {
   if (!Array.isArray(files) || files.length === 0 || files.length > 12) {
     throw new InputError("Bitte 1 bis 12 Dateien auswählen.");
   }
-  const budget = budgetArgs(payload as { rent?: unknown; living?: unknown });
+  const budget = budgetArgs(payload as { rent?: unknown; living?: unknown; currency?: unknown });
   const folder = await mkdtemp(join(root, ".klarbeleg-upload-"));
   try {
     const entries: FileEntry[] = [];

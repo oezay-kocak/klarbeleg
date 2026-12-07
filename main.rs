@@ -15,6 +15,7 @@ fn run() -> Result<(), String> {
     let mut months = Vec::new();
     let mut allowance = None;
     let mut rent_override = None;
+    let mut input_currency = None;
     let mut files = Vec::new();
     let mut allow_ocr = true;
     let mut recipient_hints = true;
@@ -22,7 +23,7 @@ fn run() -> Result<(), String> {
     while let Some(arg) = args.next() {
         match (paths_only, arg.to_str()) {
             (false, Some("--help" | "-h")) => {
-                println!("klarbeleg --monat JJJJ-MM [--monat JJJJ-MM ...] [--pauschale-cent CENT] [--miete-cent CENT] [--ohne-ocr] [--ohne-empfaengerhinweise] [--] DATEI ...");
+                println!("klarbeleg --monat JJJJ-MM [--monat JJJJ-MM ...] [--pauschale-cent CENT] [--miete-cent CENT] [--waehrung EUR|GBP|USD] [--ohne-ocr] [--ohne-empfaengerhinweise] [--] DATEI ...");
                 return Ok(());
             }
             (false, Some("--monat")) => {
@@ -33,6 +34,10 @@ fn run() -> Result<(), String> {
             (false, Some("--pauschale-cent")) => {
                 allowance = Some(args.next().and_then(|v| v.to_str()?.parse::<i64>().ok())
                     .filter(|a| (0..=100_000_000_000).contains(a)).ok_or("Ungültige Pauschale in Cent")?);
+            }
+            (false, Some("--waehrung")) => {
+                input_currency = Some(args.next().and_then(|v| en_statement::currency(v.to_str()?))
+                    .ok_or("WAEHRUNG_UNGUELTIG")?);
             }
             (false, Some("--miete-cent")) => {
                 rent_override = Some(args.next().and_then(|v| v.to_str()?.parse::<i64>().ok())
@@ -51,18 +56,30 @@ fn run() -> Result<(), String> {
     let root = env::var_os("KLARBELEG_ROOT").map(PathBuf::from).unwrap_or_else(|| cwd.clone());
     let extraction_start = Instant::now();
     let mut documents = Vec::new();
+    let mut currencies = std::collections::BTreeSet::new();
     let mut issues = Vec::new();
     let mut ocr_ms = 0.0;
     let mut ocr_attempts = 0;
     for result in reader::read(&files, &root, allow_ocr) {
+        if result.rejected_currency { return Err("WAEHRUNG_UNGUELTIG".into()); }
+        let doc_currency = result.currency.or_else(|| {
+            (profiles::kind(&result.lines) != profiles::Kind::Unknown).then_some("EUR")
+        });
+        if let Some(currency) = doc_currency { currencies.insert(currency); }
         documents.push(result.lines);
         issues.extend(result.issues);
         ocr_ms += result.ocr_ms;
         ocr_attempts += result.ocr_attempts;
     }
+    if currencies.len() > 1 { return Err("WAEHRUNGEN_GEMISCHT".into()); }
+    let currency = currencies.first().copied().unwrap_or("EUR");
+    if (allowance.is_some() || rent_override.is_some()) && input_currency.unwrap_or("EUR") != currency {
+        return Err("WAEHRUNG_VORGABEN_PASST_NICHT".into());
+    }
+    println!("WAEHRUNG={currency}");
     let extraction_ms = extraction_start.elapsed().as_secs_f64() * 1000.0;
     let mut hints_ms = 0.0;
-    let references = if recipient_hints && documents.iter().flatten().any(|line| line.recipient.is_some()) {
+    let references = if recipient_hints && currency == "EUR" && documents.iter().flatten().any(|line| line.recipient.is_some()) {
         let started = Instant::now();
         let loaded = recipient_hints::References::load(&root.join("empfaenger-referenzen.tsv"));
         hints_ms += started.elapsed().as_secs_f64() * 1000.0;

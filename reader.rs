@@ -23,6 +23,8 @@ impl Line {
 
 #[derive(Default)]
 pub struct ReadResult {
+    pub currency: Option<&'static str>,
+    pub rejected_currency: bool,
     pub lines: Vec<Line>,
     pub issues: Vec<String>,
     pub ocr_ms: f64,
@@ -58,6 +60,16 @@ pub fn read(files: &[PathBuf], root: &Path, allow_ocr: bool) -> Vec<ReadResult> 
     for (path, result) in files.iter().zip(&mut results) {
         if !path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("csv")) {
             crate::en_statement::normalize(result);
+        }
+        if result.currency.is_none() && crate::profiles::kind(&result.lines) != crate::profiles::Kind::Unknown {
+            // The documented legacy profile is EUR-only. Do not ignore an explicit
+            // contradictory declaration in an otherwise recognizable document.
+            result.rejected_currency |= result.lines.iter().any(|line| {
+                line.text.trim().split_once(':').is_some_and(|(key, value)| {
+                    (key.trim().eq_ignore_ascii_case("Currency") || key.trim().to_lowercase() == "währung")
+                        && !value.trim().eq_ignore_ascii_case("EUR")
+                })
+            });
         }
         crate::statement_blocks::enrich(result);
         if result.lines.is_empty() && result.issues.is_empty() {

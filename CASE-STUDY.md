@@ -7,7 +7,7 @@ In retail banking, the arithmetic is only half the task. Before relying on the r
 ## What I chose to build
 
 - **Evidence before scoring.** Each extracted record retains file, line and page when available. The UI can jump from a review cue to its booking. A known recipient match, an unresolved identity, and a repeated-payment observation are not the same thing. None changes the calculation by itself.
-- **Rules that a reviewer can check.** The Rust core uses integer cents and keeps bank reconciliation separate from household calculations. A verified salary credit is not added a second time merely because a payslip was submitted. Rent and living costs are independent overrides.
+- **Rules that a reviewer can check.** The Rust core uses integer minor units and keeps bank reconciliation separate from household calculations. A verified salary credit is not added a second time merely because a payslip was submitted. Rent and living costs are independent overrides.
 - **Fast path first.** CSV and text PDF are handled without OCR. The scan fallback costs more and can lose data on dense or poor-quality pages. The project deliberately starts with defined formats and reports what it cannot reconcile instead of pretending to understand every statement.
 - **Local by design.** The UI and CLI share the same engine. The browser talks to a loopback service; no API key or remote model is part of the analysis. EN and DE are presentation choices; they do not change the calculation or the evidence text.
 
@@ -17,13 +17,22 @@ A fictional statement and payroll proof yield €2,350 net salary, €720 observ
 
 ![German UI showing the hand-check case after both monthly overrides](docs/screenshots/02-budget-overrides-de.png)
 
+## Extending the same workflow to GBP and USD
+
+Currency and date syntax are independent. In the fictional GBP statement, `04/08/2026` is 4 August because the document declares `DD/MM/YYYY`. The equivalent USD fixture declares `MM/DD/YYYY` and uses `08/04/2026` for the same day. Without a declaration, slash dates are left for review. In both formats, `1,250.00` converts exactly to 125,000 minor units, but those units remain pence or US cents in the result.
+
+The GBP example reconciles five bookings to an account closing balance of **£1,589.75**, while the provisional household balance is **£489.75**. A £100 own-account transfer is reflected in the account but excluded from income. Instead of adding GBP to USD or treating an EUR allowance as pounds, the app blocks the review and explains what to change. There are no exchange rates or conversions.
+
+![GBP statement with the amount in pounds and the original day-first date in the evidence panel](docs/screenshots/04-gbp-statement.png)
+
 ## Results and trade-offs
 
 | Check | What was verified on synthetic data |
 | --- | --- |
 | Three months | 189 transactions matched across CSV and the corresponding digital-PDF profile. |
 | Four formats | Eight booking dates/amounts and statement balances matched in CSV, digital PDF, PNG and scan PDF for the defined layout. One scan-PDF purpose-text word differed. |
-| Recipient cues | 25 labelled cases. Two harmless series triggered neutral review cues, showing why this is not scoring. |
+| Currency and date safety | 12 supported format/currency combinations matched the same expected transactions in their own units; mixed currencies, invalid declarations and mismatched overrides were rejected. |
+| Recipient cues (EUR only) | 25 labelled cases. Two harmless series triggered neutral review cues, showing why this is not scoring. |
 | UI | Import, evidence navigation, editable rent/living costs, both languages, and narrow layouts were covered by headless browser tests. |
 | Known limit | Dense or degraded scans can drop bookings; missing entries were caught by reconciliation or review checks in the synthetic stress cases. |
 

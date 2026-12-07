@@ -37,11 +37,21 @@ The standalone launcher regression `node ui-launch-test.ts` targets a developmen
 
 ## Limits
 
-The parsers target supported synthetic German layouts and structured CSV headers; unusual layouts may be marked unknown. Extraction does not establish that a document is authentic. Runtime tests cover the provided fixtures, not production throughput, bank compatibility or credit suitability. There is no standalone installer.
-## English EUR profile
+The parsers target supported synthetic German and English layouts and structured CSV headers; unusual layouts may be marked unknown. Extraction does not establish that a document is authentic. Runtime tests cover the provided fixtures, not production throughput, bank compatibility or credit suitability. There is no standalone installer.
 
-Run en_verify.py with the configured Python after building. It generates fictional TXT, PDF and CSV cases, checks exact balances and source excerpts, and covers ambiguous dates, unsupported or missing currency and cross-format duplicates. Use the same values and headers if constructing your own fixtures:
+## English statement profile and currency regression
 
-- TXT and digital PDF: title Account Statement, with Account:, Period: (YYYY-MM), Currency: EUR, Opening balance:, and Closing balance:. Transaction lines are date | description | amount.
-- CSV: Account, Period, Currency, Opening Balance and Closing Balance records in the example, followed by Booking Date, Description, Amount. Quoting protects numbers or descriptions containing commas; the Account row identifies a comma or semicolon separator. A supported optional recipient group is Recipient, Recipient ID, Payment Provider.
-- Integer-cent conversion uses an English decimal point and optional comma grouping. Unclear numeric dates and invalid calendar days are not guessed. Evidence stays in the source language. Existing OCR uses the German recognition model; this profile was verified on digital statements, not English scanned documents.
+After building, run these with the Python environment configured above:
+
+```powershell
+& $env:KLARBELEG_PYTHON -B en_verify.py
+$env:KLARBELEG_TEST_ENGLISH_STATEMENT = '1'
+.\local.ps1 ui-test
+```
+
+The Python suite generates fictional statements for EUR, GBP and USD in TXT, digital PDF and both CSV delimiters. It checks reconciliation, exact transactions, original excerpts, duplicate imports, rejected currencies, date ambiguity and matching override currency. The optional browser pass checks GBP and USD display and that the UI hides totals after a currency error.
+
+- **TXT / digital PDF:** the title is `Account Statement`, with `Account:`, `Period:` (YYYY-MM), `Currency:` (EUR, GBP or USD), `Opening balance:` and `Closing balance:`. Rows use `date | description | amount`. For slash dates add `Date format: DD/MM/YYYY` or `Date format: MM/DD/YYYY`.
+- **CSV:** start with `Account`, `Period` and `Currency` records in that order. Provide `Opening Balance`, `Closing Balance` and optionally `Date Format` before the `Booking Date,Description,Amount` header. The first record identifies comma or semicolon separation. Quote comma-containing amounts in comma-delimited CSV. The optional recipient field group is `Recipient,Recipient ID,Payment Provider`.
+- Each review uses one currency. No FX conversion is applied. For non-EUR CLI overrides pass `--waehrung GBP` or `--waehrung USD` alongside the existing minor-unit override arguments. Local recipient-list matching and payment-series heuristics stay limited to EUR. Foreign payslip layouts are not included.
+- ISO (2026-08-03), English abbreviated-month dates (03-Aug-2026), and explicitly declared slash formats are supported. Data that cannot be read is flagged, not reinterpreted. Existing OCR uses the German recognition model; this profile was verified on digital statements, not English scanned documents.

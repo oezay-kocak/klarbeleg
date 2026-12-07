@@ -1,6 +1,7 @@
 type Source = { document: number; file: string; page?: number; line: number; excerpt: string };
 type Entry = { kind: string; title: string; amount?: number; sources: Source[] };
-type Result = { month: string; status: string; summary: Record<string, number>; records: Entry[]; files: string[] };
+type Currency = "EUR" | "GBP" | "USD";
+type Result = { currency: Currency; month: string; status: string; summary: Record<string, number>; records: Entry[]; files: string[] };
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const notice = element<HTMLParagraphElement>("notice");
@@ -13,10 +14,8 @@ type Language = "en" | "de";
 const languagePicker = element<HTMLSelectElement>("language");
 let language: Language = "en";
 try { if (localStorage.getItem("klarbeleg-language") === "de") language = "de"; } catch {}
-const formatters = {
-  en: new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }),
-  de: new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }),
-};
+const formatters = new Map<string, Intl.NumberFormat>();
+const currencyPicker = element<HTMLSelectElement>("currency");
 const dictionary: Record<string, string> = {
   "Klarbeleg · Prüfplatz": "Klarbeleg · Review workspace",
   "Finanzdokumente": "Financial documents",
@@ -31,10 +30,15 @@ const dictionary: Record<string, string> = {
   "Dateien hier ablegen oder auswählen": "Drop files here or choose files",
   "PDF, CSV, TXT und Bilder · bis zu 12 Dateien": "PDF, CSV, TXT and images · up to 12 files",
   "Prüfmonat": "Review month",
-  "Miete (€/Monat)": "Rent (€/month)",
-  "Lebenshaltung (€/Monat)": "Living costs (€/month)",
+  "Miete (pro Monat)": "Rent (per month)",
+  "Währung für Vorgaben": "Override currency",
+  "Lebenshaltung (pro Monat)": "Living costs (per month)",
   "Aus Buchungen": "From transactions",
-  "Eigene Beträge ersetzen erkannte Miete und Lebenshaltung. Leer lassen, um die Buchungen zu verwenden.": "Custom amounts replace detected rent and living costs. Leave blank to use the transactions.",
+  "Eigene Beträge ersetzen erkannte Werte und müssen zur Belegwährung passen. Ohne Vorgaben wird die Währung automatisch erkannt.": "Custom amounts replace detected values and must use the document currency. With no overrides, the currency is detected automatically.",
+  "Die Unterlagen verwenden unterschiedliche Währungen. Bitte pro Währung getrennt prüfen.": "The documents use different currencies. Run a separate review for each currency.",
+  "Die Währung ist nicht eindeutig oder wird nicht unterstützt. Erlaubt sind EUR, GBP und USD.": "The currency is unclear or unsupported. Use EUR, GBP or USD.",
+  "Die Währung der eigenen Vorgaben muss der Währung der Belege entsprechen.": "Override currency must match the document currency.",
+  "Nur EUR, GBP und USD werden unterstützt.": "Only EUR, GBP and USD are supported.",
   "OCR bei Scans": "OCR for scans",
   "Bereit zur Prüfung": "Ready to review",
   "Dateien prüfen": "Review files",
@@ -158,7 +162,7 @@ const reportPhrases: Record<string, string> = {
   "Beträge in Cent:": "amounts in cents:",
   "Tage)": "days)",
   " bis ": " to ",
-  "Bitte einen Betrag in Euro ohne Tausendertrennzeichen eingeben (z. B. 850,50).": "Enter an amount in euros without thousands separators (e.g. 850.50).",
+  "Bitte einen Betrag ohne Tausendertrennzeichen eingeben (z. B. 850,50).": "Enter an amount without thousands separators (e.g. 850.50).",
   "Betrag ist zu groß.": "Amount is too large.",
   "KEINE_LESBAREN_ZEILEN": "No readable lines",
   "DATEIFORMAT_UNBEKANNT": "Unknown document format",
@@ -172,6 +176,7 @@ const reportPhrases: Record<string, string> = {
 const phraseEntries = Object.entries(reportPhrases);
 const t = (value: string) => language === "en" ? (dictionary[value] ?? value) : value;
 function words(value: string) {
+  if (activeResult?.currency === "GBP") value = value.replace(/(\d) Cent\b/g, "$1 Pence");
   if (language === "de") return value;
   let out = value;
   for (const [de, english] of phraseEntries) out = out.replaceAll(de, () => english);
@@ -223,7 +228,13 @@ function create<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cl
   if (cls) node.className = cls;
   return node;
 }
-const money = (cents: number) => formatters[language].format(cents / 100);
+const money = (cents: number) => {
+  const currency = activeResult?.currency ?? "EUR";
+  const key = language + currency;
+  if (!formatters.has(key)) formatters.set(key, new Intl.NumberFormat(language === "de" ? "de-DE" : "en-IE",
+    { style: "currency", currency }));
+  return formatters.get(key)!.format(cents / 100);
+};
 const address = (source: Source) => [source.file, source.page ? t("Seite") + " " + source.page : "", t("Zeile") + " " + source.line]
   .filter(Boolean).join(" · ");
 const samePlace = (a: Source, b: Source) => a.document === b.document && a.page === b.page && a.line === b.line;
@@ -403,6 +414,9 @@ async function submitRequest(url: string, body: () => Promise<unknown>) {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
+    if (!element<HTMLInputElement>("rent").value.trim() && !element<HTMLInputElement>("living").value.trim()) {
+      currencyPicker.value = result.currency;
+    }
     render(result);
   } catch (error) {
     notice.classList.add("error");
@@ -444,7 +458,8 @@ for (const name of ["dragenter", "dragover", "dragleave", "drop"] as const) {
 }
 
 function budget() {
-  return { rent: element<HTMLInputElement>("rent").value, living: element<HTMLInputElement>("living").value };
+  const rent = element<HTMLInputElement>("rent").value, living = element<HTMLInputElement>("living").value;
+  return { rent, living, currency: currencyPicker.value };
 }
 
 demo.addEventListener("click", () => {

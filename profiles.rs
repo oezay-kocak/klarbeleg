@@ -1,6 +1,6 @@
 use crate::reader::Line;
 
-pub const VERSION: &str = "de-fiktiv/5+en-eur/1";
+pub const VERSION: &str = "de-fiktiv/5+en-iso/2";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Kind { Payroll, Statement, MonthlyLedger, Unknown }

@@ -1,6 +1,6 @@
 # Klarbeleg
 
-**A local Windows workbench for reviewing household finances from German statements and payslips, with a separate English EUR statement profile.** It highlights what was counted, what still needs review, and the source of each document-backed figure. No cloud API or credit decision.
+**A local Windows workbench for reviewing household finances from German statements and payslips, with an English statement profile for EUR, GBP and USD.** It highlights what was counted, what still needs review, and the source of each document-backed figure. No cloud API or credit decision.
 
 ![Klarbeleg dashboard with a synthetic statement, a reconciled account, and the source of a review cue](docs/screenshots/01-dashboard.png)
 
@@ -28,21 +28,25 @@ For scans, enable **OCR for scans** and install the German Windows OCR language 
 
 - **From documents to evidence:** import supported German CSV, UTF-8 text and digital PDF layouts. Common image formats and image-only PDF pages can use local OCR. Click a booking or review cue to see the file, line, and PDF page where applicable.
 - **Two different balances:** reconcile the opening balance, booked movements and closing balance separately from the household calculation. In the built-in case, the reconciled closing balance is **€2,520.42** while the provisional household balance is **€1,630.42**. The payroll PDF and matching credit are counted once.
-- **Independent overrides:** leave rent or living costs blank to use detected amounts. Enter a monthly € amount to replace that one estimate, including an explicit zero. This does not change transactions or the bank balance.
+- **Independent overrides:** leave rent or living costs blank to use detected amounts. Enter a monthly amount in the statement currency to replace that one estimate, including an explicit zero. This does not change transactions or the bank balance.
 - **Review, not judgment:** a fictional recipient-list match and a neutral repeated-payment cue are separate from the totals. A cue is not evidence of addiction, wrongdoing or creditworthiness.
 
 [German UI with monthly overrides](docs/screenshots/02-budget-overrides-de.png) · [CSV plus payroll PDF, with a CSV source line](docs/screenshots/03-csv-evidence-de.png) · [Case study](CASE-STUDY.md)
 
-## English-language EUR statements
+## English statements: EUR, GBP and USD
 
-The separate English profile accepts UTF-8 TXT, digital PDF and comma- or semicolon-delimited CSV for the documented layouts. Interface language and document profile are independent. Require an explicit EUR declaration; USD and GBP are not converted. Amounts use a decimal point and two digits, with optional comma thousands separators (for example 1,250.00). Use an ISO date (2026-08-03) or a two-digit day and English month abbreviation (03-Aug-2026). Ambiguous numeric dates such as 03/04/2026 remain open for review.
+The English profile accepts UTF-8 TXT, digital PDF and comma- or semicolon-delimited CSV for its documented layouts. Each file must declare EUR, GBP or USD. One review uses one currency; mixed currencies or mismatched overrides are rejected rather than silently converted. The interface language does not affect what the file says or how its amounts are parsed.
 
-Generate a synthetic English example with the same Python environment as above: run the file en_verify.py with the argument fixtures. The result is in stress-data as english-account.pdf, english-account.csv and english-account.txt. This is a fixed profile, not a claim about arbitrary English bank layouts or OCR accuracy.
+Use two decimal places (for example `1,250.00`), ISO dates such as `2026-08-03`, or named months such as `03-Aug-2026`. Slash dates require an explicit `DD/MM/YYYY` or `MM/DD/YYYY` declaration. The app does not infer a date convention from the currency.
+
+To try the English sample, run `& $env:KLARBELEG_PYTHON -B en_verify.py fixtures` from the project folder. Import any **one** of the generated `english-account`, `english-gbp` or `english-usd` statements in `stress-data` and choose **August 2026**. The built-in **Load sample** button always loads the German EUR example. English scan OCR and foreign payslip layouts are outside this preview.
+
+[View the GBP example with its original source line](docs/screenshots/04-gbp-statement.png) · [See the exact file formats and test commands](docs/TESTING.md)
 
 ## Architecture and scope
 
-The TypeScript UI calls a Node service bound to `127.0.0.1`; the Rust CLI parses structured text and CSV, applies deterministic rules, and calculates in integer cents. A local Python adapter handles PDF text; the optional scan path uses Windows OCR and Poppler. Source excerpts are shown as extracted; the interface does not translate them. Selected files are written temporarily to the project folder during analysis and normally removed when the request finishes. A hard stop can leave temporary files behind.
+The TypeScript UI calls a Node service bound to `127.0.0.1`; the Rust CLI parses structured text and CSV, applies deterministic rules, and calculates in integer minor units. A local Python adapter handles PDF text; the optional scan path uses Windows OCR and Poppler. Source excerpts are shown as extracted; the interface does not translate them. Selected files are written temporarily to the project folder during analysis and normally removed when the request finishes. A hard stop can leave temporary files behind.
 
-This is a portfolio prototype with **synthetic data and documented layouts**, not a universal bank-statement parser, a live banking integration, or a lending system. Dense or unclear scans can miss details; incomplete reconciliations and ambiguous classifications require manual review. Please use the synthetic sample instead of real customer records. Third-party dependencies are installed separately; their own license terms apply.
+This is a portfolio prototype with **synthetic data and documented layouts**, not a universal bank-statement parser, a live banking integration, or a lending system. Dense or unclear scans can miss details; incomplete reconciliations and ambiguous classifications require manual review. Please use the synthetic sample instead of real customer records. This repository is a public source preview. No open-source license is granted. Third-party dependencies are installed separately under their own license terms.
 
 Built by Özay Kocak with generative AI through Codex. The project translates a retail-banking workflow into explicit rules, test cases and a reviewer-facing interface.

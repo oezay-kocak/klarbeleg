@@ -130,9 +130,14 @@ pub fn read(path: &Path, result: &mut ReadResult) {
         return;
     }
     if english {
-        let Some(currency) = required(&mut records, path, result) else { return; };
-        if currency.fields != ["Currency", "EUR"] {
-            issue(result, path, currency.line, currency.raw, "EN_CSV_NUR_EUR");
+        let Some(currency) = required(&mut records, path, result) else { result.rejected_currency = true; return; };
+        result.currency = match currency.fields.as_slice() {
+            [key, code] if key == "Currency" => en_statement::currency(code),
+            _ => None,
+        };
+        if result.currency.is_none() {
+            result.rejected_currency = true;
+            issue(result, path, currency.line, currency.raw, "EN_CSV_WAEHRUNG_UNGUELTIG");
             return;
         }
     }
@@ -141,6 +146,7 @@ pub fn read(path: &Path, result: &mut ReadResult) {
     identity.evidence = Some(format!("{} / {}", visible(account_row.raw), visible(period_row.raw)));
     result.lines.push(identity);
 
+    let mut slash = None;
     let with_recipient = loop {
         let Some(record) = required(&mut records, path, result) else { return; };
         if (!english && record.fields == HEADER)
@@ -148,6 +154,14 @@ pub fn read(path: &Path, result: &mut ReadResult) {
         if (!english && record.fields == RECIPIENT_HEADER)
             || (english && record.fields == ["Booking Date", "Description", "Amount", "Recipient", "Recipient ID", "Payment Provider"]) { break true; }
         match record.fields.as_slice() {
+            [name, value] if english && name == "Date Format" => {
+                if slash.is_some() || en_statement::SlashDate::from_label(value).is_none() {
+                    issue(result, path, record.line, record.raw, "EN_CSV_DATUMSFORMAT_UNGUELTIG");
+                    result.lines.clear();
+                    return;
+                }
+                slash = en_statement::SlashDate::from_label(value);
+            }
             [name, value] if !english && matches!(name.as_str(), "Anfangssaldo" | "Endsaldo") => {
                 if !value.trim().is_empty() {
                     result.lines.push(line(path, &record, format!("{name} {}", signed(value))));
@@ -173,7 +187,7 @@ pub fn read(path: &Path, result: &mut ReadResult) {
                     && fields.len() == if with_recipient { 3 } else { 0 } => {
                     let label = label.split_whitespace().collect::<Vec<_>>().join(" ");
                     let converted = if english {
-                        en_statement::date(date.trim()).zip(en_statement::amount(cents))
+                        en_statement::date(date.trim(), slash).zip(en_statement::amount(cents))
                     } else {
                         Some((date.trim().to_owned(), signed(cents)))
                     };

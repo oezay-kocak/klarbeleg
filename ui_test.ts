@@ -212,6 +212,62 @@ try {
     await page.getByRole("button", { name: /Rent Example Court/ }).click();
     assert.match(await page.locator("#detail").innerText(), /04-Aug-2026 \| Rent Example Court \| -500\.00/);
     console.log("English EUR: PDF import in German UI, exact budget and original evidence passed.");
+    await page.locator("#rent").fill("900");
+    assert.equal(await page.locator("#currency").inputValue(), "EUR");
+    await page.locator("#files").setInputFiles(join(root, "stress-data/english-gbp.pdf"));
+    await page.getByRole("button", { name: "Dateien prüfen" }).click();
+    await page.getByText("Die Währung der eigenen Vorgaben muss der Währung der Belege entsprechen.").waitFor();
+    assert.equal(await page.locator("#currency").inputValue(), "EUR");
+    assert.equal(await page.locator("#rent").inputValue(), "900");
+    assert.equal(await page.locator("#results").isVisible(), false);
+    for (const [currency, filename, symbol] of [
+      ["GBP", "english-gbp.pdf", "£"], ["USD", "english-usd.csv", "$"],
+    ]) {
+      await page.locator("#files").setInputFiles(join(root, "stress-data", filename));
+      await page.locator("#rent").clear();
+      await page.locator("#living").clear();
+      const pending = page.waitForResponse((response) =>
+        response.url().endsWith("/api/analyze") && response.request().method() === "POST");
+      await page.getByRole("button", { name: "Dateien prüfen" }).click();
+      const response = await pending;
+      assert.equal(response.status(), 200);
+      const data = await response.json();
+      assert.equal(data.currency, currency);
+      assert.equal(data.summary.SALDO, 48975);
+      await page.getByText("5 Buchungen", { exact: true }).waitFor();
+      assert((await page.locator('#metrics [data-key="SALDO"] strong').innerText()).includes(symbol));
+      assert.equal(await page.locator("#currency").inputValue(), currency);
+      if (currency === "GBP") {
+        await page.getByRole("button", { name: /Rent Example Court/ }).click();
+        const evidence = await page.locator("#detail pre").allTextContents();
+        assert(evidence.some((line) => line.includes("04/08/2026")));
+        await page.getByRole("combobox", { name: "Sprache" }).selectOption("en");
+        assert.deepEqual(await page.locator("#detail pre").allTextContents(), evidence);
+        assert.equal(await page.locator("#currency").inputValue(), "GBP");
+        assert((await page.locator('#metrics [data-key="SALDO"] strong').innerText()).includes("£"));
+        await page.getByRole("combobox", { name: "Language" }).selectOption("de");
+      }
+      if (currency === "GBP" && !target && process.env.KLARBELEG_TEST_SCREENSHOTS === "1") {
+        await page.getByRole("combobox", { name: "Sprache" }).selectOption("en");
+        await page.getByRole("button", { name: /Rent Example Court/ }).click();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({ path: join(root, "Klarbeleg-GBP.png") });
+        await page.getByRole("combobox", { name: "Language" }).selectOption("de");
+      }
+    }
+    await page.locator("#rent").fill("600");
+    await page.locator("#currency").selectOption("GBP");
+    await page.getByRole("button", { name: "Dateien prüfen" }).click();
+    await page.getByText("Die Währung der eigenen Vorgaben muss der Währung der Belege entsprechen.").waitFor();
+    assert.equal(await page.locator("#results").isVisible(), false);
+    await page.locator("#rent").clear();
+    await page.locator("#files").setInputFiles([
+      join(root, "stress-data/english-gbp.pdf"), join(root, "stress-data/english-usd.csv"),
+    ]);
+    await page.getByRole("button", { name: "Dateien prüfen" }).click();
+    await page.getByText("Die Unterlagen verwenden unterschiedliche Währungen. Bitte pro Währung getrennt prüfen.").waitFor();
+    assert.equal(await page.locator("#results").isVisible(), false);
+    console.log("GBP/USD display and mixed currency/override rejection passed.");
   }
   assert.deepEqual(externalRequests, []);
   console.log("Headless UI: Beispiel, Fundstelle, Buchungssprung, CSV+PDF und PNG-OCR bestanden.");
